@@ -42,6 +42,11 @@ struct Args {
 
     #[arg(long, default_value = "records")]
     records_dir: PathBuf,
+
+    /// Port for the HTTP health endpoint used by orchestration systems
+    /// (load balancers, Kubernetes probes). Set to 0 to disable it.
+    #[arg(long, default_value = "8766")]
+    health_port: u16,
 }
 
 #[derive(Debug, Deserialize)]
@@ -877,6 +882,113 @@ fn resolve_model_name(args: &Args) -> String {
     name
 }
 
+// ── Health endpoint (HTTP) ────────────────────────────────────────────────────
+
+/// Build the health JSON body for the current server state.
+fn health_body(name: &str, languages: &[String], uptime: u64) -> serde_json::Value {
+    serde_json::json!({
+        "status": "ok",
+        "service": "sinsajo-server",
+        "model": name,
+        "languages": languages,
+        "uptime_seconds": uptime,
+    })
+}
+
+async fn health_json(ctx: &ServerContext, start: std::time::SystemTime) -> serde_json::Value {
+    let uptime = start
+        .elapsed()
+        .unwrap_or(std::time::Duration::ZERO)
+        .as_secs();
+    let active = ctx.active.read().await;
+    health_body(&active.name, &active.languages, uptime)
+}
+
+/// Extract the path from the request line, dropping any query string.
+fn parse_request_path(request: &str) -> &str {
+    request
+        .lines()
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("")
+        .split('?')
+        .next()
+        .unwrap_or("")
+}
+
+fn is_health_path(path: &str) -> bool {
+    matches!(path, "/" | "/health" | "/healthz")
+}
+
+/// Serve GET /health (or /healthz) on `port`. A minimal, dependency-free HTTP
+/// responder suitable for orchestration probes. Unknown paths get a 404.
+async fn run_health_endpoint(port: u16, ctx: ServerContext, start: std::time::SystemTime) {
+    let bind_addr = format!("0.0.0.0:{}", port);
+    let listener = match TcpListener::bind(&bind_addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("❌ Health endpoint bind failed: {}", e);
+            return;
+        }
+    };
+    println!("✅ Health endpoint ready at http://{}/health", bind_addr);
+    serve_health(listener, ctx, start).await;
+}
+
+/// Accept and answer health probes until the process exits.
+async fn serve_health(listener: TcpListener, ctx: ServerContext, start: std::time::SystemTime) {
+    loop {
+        let (stream, _) = match listener.accept().await {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("❌ Health accept error: {}", e);
+                continue;
+            }
+        };
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            use tokio::io::AsyncReadExt;
+            use tokio::io::AsyncWriteExt;
+            let (mut reader, mut writer) = stream.into_split();
+            // Read until the end of the request headers (probes send tiny
+            // requests that may still be split across packets).
+            let mut buf = vec![0u8; 4096];
+            let mut n = 0;
+            loop {
+                let read = reader.read(&mut buf[n..]).await.unwrap_or(0);
+                if read == 0 {
+                    break;
+                }
+                n += read;
+                if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") || n == buf.len() {
+                    break;
+                }
+            }
+            let request = String::from_utf8_lossy(&buf[..n]);
+            let path = parse_request_path(&request);
+
+            let (status, body) = if is_health_path(path) {
+                let json =
+                    serde_json::to_string(&health_json(&ctx, start).await).unwrap_or_default();
+                ("200 OK", json)
+            } else {
+                ("404 Not Found", r#"{"status":"not_found"}"#.to_string())
+            };
+
+            let response = format!(
+                "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                status,
+                body.len(),
+                body,
+            );
+            let _ = writer.write_all(response.as_bytes()).await;
+            let _ = writer.shutdown().await;
+        });
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
@@ -941,6 +1053,15 @@ async fn main() {
 
     println!("✅ Server ready at ws://{}", bind_addr);
 
+    if args.health_port != 0 {
+        let health_ctx = ctx.clone();
+        tokio::spawn(run_health_endpoint(
+            args.health_port,
+            health_ctx,
+            std::time::SystemTime::now(),
+        ));
+    }
+
     let shutdown = Arc::new(Notify::new());
 
     loop {
@@ -977,6 +1098,100 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct DummyModel;
+
+    impl model::Model for DummyModel {
+        fn name(&self) -> &'static str {
+            "DummyModel"
+        }
+        fn supported_languages(&self) -> &'static [&'static str] {
+            &["en"]
+        }
+        fn transcribe(
+            &mut self,
+            _samples: &[f32],
+            _target_language: Option<&str>,
+        ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+            Ok(String::new())
+        }
+    }
+
+    fn test_context() -> ServerContext {
+        ServerContext {
+            active: Arc::new(RwLock::new(ActiveModel {
+                name: "DummyModel".to_string(),
+                languages: vec!["en".to_string()],
+                handle: Arc::new(Mutex::new(Box::new(DummyModel))),
+            })),
+            model_dir: PathBuf::new(),
+            action_lock: Arc::new(Mutex::new(())),
+        }
+    }
+
+    #[test]
+    fn health_endpoint_serves_ok_and_404() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(serve_health(
+                listener,
+                test_context(),
+                std::time::SystemTime::now(),
+            ));
+
+            async fn request(addr: std::net::SocketAddr, path: &str) -> String {
+                let mut stream = TcpStream::connect(addr).await.unwrap();
+                stream
+                    .write_all(format!("GET {} HTTP/1.1\r\nHost: test\r\n\r\n", path).as_bytes())
+                    .await
+                    .unwrap();
+                let mut resp = Vec::new();
+                stream.read_to_end(&mut resp).await.unwrap();
+                String::from_utf8_lossy(&resp).to_string()
+            }
+
+            let ok = request(addr, "/health").await;
+            assert!(ok.starts_with("HTTP/1.1 200 OK"), "{}", ok);
+            assert!(ok.contains("\"status\":\"ok\""), "{}", ok);
+            assert!(ok.contains("\"model\":\"DummyModel\""), "{}", ok);
+
+            let missing = request(addr, "/nope").await;
+            assert!(missing.starts_with("HTTP/1.1 404 Not Found"), "{}", missing);
+        });
+    }
+
+    #[test]
+    fn parses_health_request_paths() {
+        assert_eq!(
+            parse_request_path("GET /health HTTP/1.1\r\nHost: x"),
+            "/health"
+        );
+        assert_eq!(
+            parse_request_path("GET /healthz?probe=1 HTTP/1.1\r\n"),
+            "/healthz"
+        );
+        assert_eq!(parse_request_path("GET / HTTP/1.0\r\n"), "/");
+        assert_eq!(parse_request_path(""), "");
+        assert!(is_health_path("/health"));
+        assert!(is_health_path("/healthz"));
+        assert!(is_health_path("/"));
+        assert!(!is_health_path("/nope"));
+    }
+
+    #[test]
+    fn health_body_reports_ok() {
+        let languages = vec!["en".to_string(), "de".to_string()];
+        let body = health_body("ParakeetTDT", &languages, 42);
+        assert_eq!(body["status"], "ok");
+        assert_eq!(body["service"], "sinsajo-server");
+        assert_eq!(body["model"], "ParakeetTDT");
+        assert_eq!(body["languages"], serde_json::json!(["en", "de"]));
+        assert_eq!(body["uptime_seconds"], serde_json::json!(42));
+    }
 
     fn test_samples() -> Vec<f32> {
         (0..16000)

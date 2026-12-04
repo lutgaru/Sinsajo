@@ -26,6 +26,7 @@ FROM ubuntu:26.04
 
 RUN apt-get update && apt-get install -y \
     ca-certificates \
+    curl \
     libomp5 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -34,7 +35,7 @@ COPY --from=builder /app/sinsajo-server /app/sinsajo-server
 
 RUN mkdir -p /app/models /app/records
 
-EXPOSE 8765
+EXPOSE 8765 8766
 
 ENTRYPOINT ["/app/sinsajo-server"]
 CMD ["--model", "ParakeetTDT", "--autodownload-model", "--model-dir", "/app/models", "--records-dir", "/app/records"]

@@ -112,7 +112,8 @@ cd server
 cargo run --release -- --model ParakeetTDT --autodownload-model
 ```
 
-The server will start on `ws://0.0.0.0:8765`
+The server will start on `ws://0.0.0.0:8765`, with an HTTP health endpoint on
+`http://0.0.0.0:8766/health` for orchestration systems (see [Health check](#health-check)).
 
 #### Run the server with Docker
 
@@ -122,7 +123,7 @@ The server is also published to Docker Hub as [lutgaru/sinsajo-server](https://h
 docker pull lutgaru/sinsajo-server:latest
 
 # Run with default settings
-docker run -p 8765:8765 \
+docker run -p 8765:8765 -p 8766:8766 \
   -v sinsajo_models:/app/models \
   -v sinsajo_records:/app/records \
   lutgaru/sinsajo-server:latest
@@ -142,10 +143,16 @@ services:
     container_name: sinsajo-server
     ports:
       - "8765:8765"
+      - "8766:8766"
     volumes:
       - sinsajo_models:/app/models
       - sinsajo_records:/app/records
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8766/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 volumes:
   sinsajo_models:
@@ -167,6 +174,29 @@ docker compose up -d
 | `--port` | `8765` | WebSocket server port |
 | `--model-dir` | `./models` | Directory to store model files |
 | `--records-dir` | `./records` | Directory to save audio recordings (WAV/OGG) |
+| `--health-port` | `8766` | HTTP health endpoint port (`0` disables it) |
+
+#### Health check
+
+The server exposes a small HTTP endpoint for load balancers and container
+orchestrators (Kubernetes probes, Docker healthchecks, etc.):
+
+```bash
+curl -fsS http://localhost:8766/health
+```
+
+```json
+{
+  "status": "ok",
+  "service": "sinsajo-server",
+  "model": "ParakeetTDT",
+  "languages": ["en", "de", "es", "fr"],
+  "uptime_seconds": 123
+}
+```
+
+`GET /healthz` and `GET /` are accepted as aliases; any other path returns
+`404`. Use `--health-port 0` to disable the endpoint.
 
 ### 3. Setup Client (Flutter)
 
