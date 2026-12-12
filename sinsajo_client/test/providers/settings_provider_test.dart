@@ -98,6 +98,12 @@ void main() {
       expect(state.saveAudioLocal, isFalse);
     });
 
+    test('defaults to newline after transcription disabled', () {
+      const state = SettingsState();
+
+      expect(state.newlineAfterTranscription, isFalse);
+    });
+
     test('copyWith updates targetLanguage', () {
       const state = SettingsState();
       final updated = state.copyWith(targetLanguage: TargetLanguage.spanish);
@@ -105,6 +111,14 @@ void main() {
       expect(updated.targetLanguage, TargetLanguage.spanish);
       expect(updated.micGain, state.micGain);
       expect(updated.audioFormat, state.audioFormat);
+    });
+
+    test('copyWith updates newlineAfterTranscription', () {
+      const state = SettingsState();
+      final updated = state.copyWith(newlineAfterTranscription: true);
+
+      expect(updated.newlineAfterTranscription, isTrue);
+      expect(updated.targetLanguage, state.targetLanguage);
     });
   });
 
@@ -150,6 +164,25 @@ void main() {
       expect(container.read(settingsProvider).saveAudioWeb, isTrue);
       expect(container.read(settingsProvider).saveAudioLocal, isFalse);
     });
+
+    test('setNewlineAfterTranscription updates state', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(
+        container.read(settingsProvider).newlineAfterTranscription,
+        isFalse,
+      );
+
+      container
+          .read(settingsProvider.notifier)
+          .setNewlineAfterTranscription(true);
+
+      expect(
+        container.read(settingsProvider).newlineAfterTranscription,
+        isTrue,
+      );
+    });
   });
 
   group('Settings persistence', () {
@@ -169,6 +202,7 @@ void main() {
           'sinsajo.settings.targetLanguage': 'spanish',
           'sinsajo.settings.frameSamples': 1024,
           'sinsajo.settings.saveAudioLocal': true,
+          'sinsajo.settings.newlineAfterTranscription': true,
         }),
       );
 
@@ -180,6 +214,7 @@ void main() {
       expect(state.targetLanguage, TargetLanguage.spanish);
       expect(state.frameSamples, 1024);
       expect(state.saveAudioLocal, isTrue);
+      expect(state.newlineAfterTranscription, isTrue);
       // Keys with no stored value keep their defaults.
       expect(state.saveAudioWeb, isFalse);
       expect(state.positiveSpeechThreshold, 0.45);
@@ -194,10 +229,14 @@ void main() {
           .read(settingsProvider.notifier)
           .setTargetLanguage(TargetLanguage.german);
       container.read(settingsProvider.notifier).setSaveAudioWeb(true);
+      container
+          .read(settingsProvider.notifier)
+          .setNewlineAfterTranscription(true);
 
       expect(store.data['sinsajo.settings.micGain'], 1.5);
       expect(store.data['sinsajo.settings.targetLanguage'], 'german');
       expect(store.data['sinsajo.settings.saveAudioWeb'], true);
+      expect(store.data['sinsajo.settings.newlineAfterTranscription'], true);
     });
 
     test('unknown enum names fall back to defaults', () async {

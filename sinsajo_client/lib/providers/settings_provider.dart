@@ -206,6 +206,8 @@ const _kAudioFormat = 'sinsajo.settings.audioFormat';
 const _kTargetLanguage = 'sinsajo.settings.targetLanguage';
 const _kSaveAudioLocal = 'sinsajo.settings.saveAudioLocal';
 const _kSaveAudioWeb = 'sinsajo.settings.saveAudioWeb';
+const _kNewlineAfterTranscription =
+    'sinsajo.settings.newlineAfterTranscription';
 const _kFrameSamples = 'sinsajo.settings.frameSamples';
 const _kPositiveSpeechThreshold = 'sinsajo.settings.positiveSpeechThreshold';
 const _kNegativeSpeechThreshold = 'sinsajo.settings.negativeSpeechThreshold';
@@ -223,6 +225,7 @@ class SettingsState {
   final TargetLanguage targetLanguage;
   final bool saveAudioLocal;
   final bool saveAudioWeb;
+  final bool newlineAfterTranscription;
   // ── VAD (Silero v5) ─────────────────────────────
   final int frameSamples;
   final double positiveSpeechThreshold;
@@ -240,6 +243,7 @@ class SettingsState {
     this.targetLanguage = TargetLanguage.english,
     this.saveAudioLocal = false,
     this.saveAudioWeb = false,
+    this.newlineAfterTranscription = false,
     this.frameSamples = kDefaultFrameSamples,
     this.positiveSpeechThreshold = kDefaultPositiveSpeechThreshold,
     this.negativeSpeechThreshold = kDefaultNegativeSpeechThreshold,
@@ -258,6 +262,7 @@ class SettingsState {
     TargetLanguage? targetLanguage,
     bool? saveAudioLocal,
     bool? saveAudioWeb,
+    bool? newlineAfterTranscription,
     int? frameSamples,
     double? positiveSpeechThreshold,
     double? negativeSpeechThreshold,
@@ -274,6 +279,8 @@ class SettingsState {
     targetLanguage: targetLanguage ?? this.targetLanguage,
     saveAudioLocal: saveAudioLocal ?? this.saveAudioLocal,
     saveAudioWeb: saveAudioWeb ?? this.saveAudioWeb,
+    newlineAfterTranscription:
+        newlineAfterTranscription ?? this.newlineAfterTranscription,
     frameSamples: frameSamples ?? this.frameSamples,
     positiveSpeechThreshold:
         positiveSpeechThreshold ?? this.positiveSpeechThreshold,
@@ -347,6 +354,11 @@ class SettingsNotifier extends Notifier<SettingsState> {
         saveAudioWeb: _touched.contains(_kSaveAudioWeb)
             ? current.saveAudioWeb
             : await store.getBool(_kSaveAudioWeb) ?? current.saveAudioWeb,
+        newlineAfterTranscription:
+            _touched.contains(_kNewlineAfterTranscription)
+            ? current.newlineAfterTranscription
+            : await store.getBool(_kNewlineAfterTranscription) ??
+                  current.newlineAfterTranscription,
         frameSamples: _touched.contains(_kFrameSamples)
             ? current.frameSamples
             : await store.getInt(_kFrameSamples) ?? current.frameSamples,
@@ -437,6 +449,12 @@ class SettingsNotifier extends Notifier<SettingsState> {
     _touched.add(_kSaveAudioWeb);
     state = state.copyWith(saveAudioWeb: enabled);
     _persist(() => _store.setBool(_kSaveAudioWeb, enabled));
+  }
+
+  void setNewlineAfterTranscription(bool enabled) {
+    _touched.add(_kNewlineAfterTranscription);
+    state = state.copyWith(newlineAfterTranscription: enabled);
+    _persist(() => _store.setBool(_kNewlineAfterTranscription, enabled));
   }
 
   void setAudioFormat(AudioSaveFormat format) {

@@ -21,6 +21,7 @@ class TranscriptionState {
   final String? serverModel;
   final List<String>? supportedLanguages;
   final String? localAudioPath;
+  final bool newlineAfterTranscription;
 
   const TranscriptionState({
     this.isRecording = false,
@@ -31,9 +32,16 @@ class TranscriptionState {
     this.serverModel,
     this.supportedLanguages,
     this.localAudioPath,
+    this.newlineAfterTranscription = false,
   });
 
-  String get fullText => segments.join(' ');
+  String get fullText {
+    if (segments.isEmpty) return '';
+    if (!newlineAfterTranscription) return segments.join(' ');
+    return segments
+        .map((segment) => segment.endsWith('\n') ? segment : '$segment\n')
+        .join();
+  }
 
   TranscriptionState copyWith({
     bool? isRecording,
@@ -44,6 +52,7 @@ class TranscriptionState {
     String? serverModel,
     List<String>? supportedLanguages,
     String? localAudioPath,
+    bool? newlineAfterTranscription,
     bool clearError = false,
     bool clearLocalAudioPath = false,
   }) => TranscriptionState(
@@ -57,6 +66,8 @@ class TranscriptionState {
     localAudioPath: clearLocalAudioPath
         ? null
         : (localAudioPath ?? this.localAudioPath),
+    newlineAfterTranscription:
+        newlineAfterTranscription ?? this.newlineAfterTranscription,
   );
 }
 
@@ -74,6 +85,14 @@ class TranscriptionNotifier extends Notifier<TranscriptionState> {
     final settings = ref.read(settingsProvider);
     _ws = WsService(url: 'ws://${settings.ipAddress}:8765');
     _audio = AudioService();
+
+    // Keep the rendering preference in sync while the app is running.
+    ref.listen(settingsProvider.select((s) => s.newlineAfterTranscription), (
+      _,
+      next,
+    ) {
+      state = state.copyWith(newlineAfterTranscription: next);
+    });
 
     _ws.connect();
 
@@ -137,7 +156,9 @@ class TranscriptionNotifier extends Notifier<TranscriptionState> {
       }
     });
 
-    return const TranscriptionState();
+    return TranscriptionState(
+      newlineAfterTranscription: settings.newlineAfterTranscription,
+    );
   }
 
   /// Shared WebSocket used by the session and the server model manager.

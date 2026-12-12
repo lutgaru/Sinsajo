@@ -96,6 +96,15 @@ void main() {
       expect(state.fullText, 'Hola mundo test');
     });
 
+    test('fullText adds a newline after each segment when enabled', () {
+      const state = TranscriptionState(
+        segments: ['Hola', 'mundo', 'test'],
+        newlineAfterTranscription: true,
+      );
+
+      expect(state.fullText, 'Hola\nmundo\ntest\n');
+    });
+
     test('copyWith updates isRecording', () {
       const state = TranscriptionState();
       final newState = state.copyWith(isRecording: true);

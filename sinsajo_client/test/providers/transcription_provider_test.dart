@@ -21,6 +21,24 @@ void main() {
       expect(state.fullText, 'Hello world test');
     });
 
+    test('fullText appends a newline after each segment when enabled', () {
+      const state = TranscriptionState(
+        segments: ['Hello', 'world', 'test'],
+        newlineAfterTranscription: true,
+      );
+
+      expect(state.fullText, 'Hello\nworld\ntest\n');
+    });
+
+    test('fullText does not duplicate existing trailing newlines', () {
+      const state = TranscriptionState(
+        segments: ['Hello\n', 'world'],
+        newlineAfterTranscription: true,
+      );
+
+      expect(state.fullText, 'Hello\nworld\n');
+    });
+
     test('clear transcription resets segments', () {
       var state = const TranscriptionState(segments: ['Hello', 'world']);
 

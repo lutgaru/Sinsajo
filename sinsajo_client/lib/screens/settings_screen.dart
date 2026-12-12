@@ -111,6 +111,24 @@ class _ClientSettingsTab extends ConsumerWidget {
             ),
             const SizedBox(height: 24),
             Text(
+              'Transcription display',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Add line break after each result'),
+              subtitle: const Text(
+                'Show every new transcription result on its own line for easier reading',
+              ),
+              value: settings.newlineAfterTranscription,
+              onChanged: (value) {
+                ref
+                    .read(settingsProvider.notifier)
+                    .setNewlineAfterTranscription(value);
+              },
+            ),
+            const SizedBox(height: 24),
+            Text(
               'Audio source (Android)',
               style: Theme.of(context).textTheme.titleMedium,
             ),
