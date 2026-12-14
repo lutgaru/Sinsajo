@@ -127,6 +127,23 @@ class _ClientSettingsTab extends ConsumerWidget {
                     .setNewlineAfterTranscription(value);
               },
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Show timestamp for each result'),
+              subtitle: Text(
+                settings.newlineAfterTranscription
+                    ? 'Prefix every new transcription result with the local time it was received (HH:mm:ss)'
+                    : 'Enable "Add line break after each result" first',
+              ),
+              value: settings.showTranscriptionTimestamps,
+              onChanged: settings.newlineAfterTranscription
+                  ? (value) {
+                      ref
+                          .read(settingsProvider.notifier)
+                          .setShowTranscriptionTimestamps(value);
+                    }
+                  : null,
+            ),
             const SizedBox(height: 24),
             Text(
               'Audio source (Android)',

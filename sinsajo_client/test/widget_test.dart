@@ -91,18 +91,68 @@ void main() {
     });
 
     test('fullText joins segments with spaces', () {
-      const state = TranscriptionState(segments: ['Hola', 'mundo', 'test']);
+      const state = TranscriptionState(
+        segments: [
+          TranscriptionSegment('Hola'),
+          TranscriptionSegment('mundo'),
+          TranscriptionSegment('test'),
+        ],
+      );
 
       expect(state.fullText, 'Hola mundo test');
     });
 
     test('fullText adds a newline after each segment when enabled', () {
       const state = TranscriptionState(
-        segments: ['Hola', 'mundo', 'test'],
+        segments: [
+          TranscriptionSegment('Hola'),
+          TranscriptionSegment('mundo'),
+          TranscriptionSegment('test'),
+        ],
         newlineAfterTranscription: true,
       );
 
       expect(state.fullText, 'Hola\nmundo\ntest\n');
+    });
+
+    test(
+      'fullText prefixes each segment with its receive time when enabled',
+      () {
+        final state = TranscriptionState(
+          segments: [
+            TranscriptionSegment(
+              'Hola',
+              receivedAt: DateTime(2026, 12, 11, 9, 5, 3),
+            ),
+            TranscriptionSegment(
+              'mundo',
+              receivedAt: DateTime(2026, 12, 11, 9, 6, 15),
+            ),
+          ],
+          newlineAfterTranscription: true,
+          showTranscriptionTimestamps: true,
+        );
+
+        expect(state.fullText, '[09:05:03] Hola\n[09:06:15] mundo\n');
+      },
+    );
+
+    test('fullText ignores timestamps when newlines are disabled', () {
+      final state = TranscriptionState(
+        segments: [
+          TranscriptionSegment(
+            'Hola',
+            receivedAt: DateTime(2026, 12, 11, 9, 5, 3),
+          ),
+          TranscriptionSegment(
+            'mundo',
+            receivedAt: DateTime(2026, 12, 11, 9, 6, 15),
+          ),
+        ],
+        showTranscriptionTimestamps: true,
+      );
+
+      expect(state.fullText, 'Hola mundo');
     });
 
     test('copyWith updates isRecording', () {
@@ -123,10 +173,14 @@ void main() {
     });
 
     test('copyWith appends segments', () {
-      const state = TranscriptionState(segments: ['Hola']);
-      final newState = state.copyWith(segments: [...state.segments, 'mundo']);
+      const state = TranscriptionState(
+        segments: [TranscriptionSegment('Hola')],
+      );
+      final newState = state.copyWith(
+        segments: [...state.segments, const TranscriptionSegment('mundo')],
+      );
 
-      expect(newState.segments, ['Hola', 'mundo']);
+      expect(newState.segments.map((s) => s.text), ['Hola', 'mundo']);
       expect(newState.fullText, 'Hola mundo');
     });
 
@@ -141,7 +195,7 @@ void main() {
       const state = TranscriptionState(
         isRecording: true,
         wsStatus: WsStatus.connected,
-        segments: ['test'],
+        segments: [TranscriptionSegment('test')],
         error: 'err',
       );
 
@@ -149,7 +203,7 @@ void main() {
 
       expect(newState.isRecording, false);
       expect(newState.wsStatus, WsStatus.connected);
-      expect(newState.segments, ['test']);
+      expect(newState.segments.map((s) => s.text), ['test']);
       expect(newState.error, 'err');
     });
 

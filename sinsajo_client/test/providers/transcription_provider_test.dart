@@ -11,19 +11,29 @@ void main() {
     test('segments accumulate correctly', () {
       var state = const TranscriptionState();
 
-      state = state.copyWith(segments: [...state.segments, 'Hello']);
+      state = state.copyWith(
+        segments: [...state.segments, const TranscriptionSegment('Hello')],
+      );
       expect(state.fullText, 'Hello');
 
-      state = state.copyWith(segments: [...state.segments, 'world']);
+      state = state.copyWith(
+        segments: [...state.segments, const TranscriptionSegment('world')],
+      );
       expect(state.fullText, 'Hello world');
 
-      state = state.copyWith(segments: [...state.segments, 'test']);
+      state = state.copyWith(
+        segments: [...state.segments, const TranscriptionSegment('test')],
+      );
       expect(state.fullText, 'Hello world test');
     });
 
     test('fullText appends a newline after each segment when enabled', () {
       const state = TranscriptionState(
-        segments: ['Hello', 'world', 'test'],
+        segments: [
+          TranscriptionSegment('Hello'),
+          TranscriptionSegment('world'),
+          TranscriptionSegment('test'),
+        ],
         newlineAfterTranscription: true,
       );
 
@@ -32,15 +42,76 @@ void main() {
 
     test('fullText does not duplicate existing trailing newlines', () {
       const state = TranscriptionState(
-        segments: ['Hello\n', 'world'],
+        segments: [
+          TranscriptionSegment('Hello\n'),
+          TranscriptionSegment('world'),
+        ],
         newlineAfterTranscription: true,
       );
 
       expect(state.fullText, 'Hello\nworld\n');
     });
 
+    test(
+      'fullText prefixes each segment with its receive time when enabled',
+      () {
+        final state = TranscriptionState(
+          segments: [
+            TranscriptionSegment(
+              'Hello',
+              receivedAt: DateTime(2026, 12, 11, 14, 3, 22),
+            ),
+            TranscriptionSegment(
+              'world',
+              receivedAt: DateTime(2026, 12, 11, 14, 4, 5),
+            ),
+          ],
+          newlineAfterTranscription: true,
+          showTranscriptionTimestamps: true,
+        );
+
+        expect(state.fullText, '[14:03:22] Hello\n[14:04:05] world\n');
+      },
+    );
+
+    test('fullText ignores timestamps when newlines are disabled', () {
+      final state = TranscriptionState(
+        segments: [
+          TranscriptionSegment(
+            'Hello',
+            receivedAt: DateTime(2026, 12, 11, 14, 3, 22),
+          ),
+          TranscriptionSegment(
+            'world',
+            receivedAt: DateTime(2026, 12, 11, 14, 4, 5),
+          ),
+        ],
+        showTranscriptionTimestamps: true,
+      );
+
+      expect(state.fullText, 'Hello world');
+    });
+
+    test('segments without timestamps render without a prefix', () {
+      const state = TranscriptionState(
+        segments: [
+          TranscriptionSegment('Hello'),
+          TranscriptionSegment('world'),
+        ],
+        newlineAfterTranscription: true,
+        showTranscriptionTimestamps: true,
+      );
+
+      expect(state.fullText, 'Hello\nworld\n');
+    });
+
     test('clear transcription resets segments', () {
-      var state = const TranscriptionState(segments: ['Hello', 'world']);
+      var state = const TranscriptionState(
+        segments: [
+          TranscriptionSegment('Hello'),
+          TranscriptionSegment('world'),
+        ],
+      );
 
       expect(state.fullText, 'Hello world');
 
@@ -115,8 +186,10 @@ void main() {
       state = state.copyWith(wsStatus: WsStatus.connecting);
       state = state.copyWith(wsStatus: WsStatus.connected);
       state = state.copyWith(isRecording: true);
-      state = state.copyWith(segments: ['Hello']);
-      state = state.copyWith(segments: [...state.segments, 'world']);
+      state = state.copyWith(segments: [const TranscriptionSegment('Hello')]);
+      state = state.copyWith(
+        segments: [...state.segments, const TranscriptionSegment('world')],
+      );
       state = state.copyWith(isRecording: false);
 
       expect(state.wsStatus, WsStatus.connected);

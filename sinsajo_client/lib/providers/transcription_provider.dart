@@ -12,16 +12,30 @@ import '../services/web_session_recorder.dart';
 import '../services/ws_service.dart';
 import 'settings_provider.dart';
 
+/// A single transcription result together with the local time it was received.
+class TranscriptionSegment {
+  const TranscriptionSegment(this.text, {this.receivedAt});
+
+  final String text;
+  final DateTime? receivedAt;
+}
+
+String _formatTimestamp(DateTime time) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
+}
+
 class TranscriptionState {
   final bool isRecording;
   final bool isPaused;
   final WsStatus wsStatus;
-  final List<String> segments;
+  final List<TranscriptionSegment> segments;
   final String? error;
   final String? serverModel;
   final List<String>? supportedLanguages;
   final String? localAudioPath;
   final bool newlineAfterTranscription;
+  final bool showTranscriptionTimestamps;
 
   const TranscriptionState({
     this.isRecording = false,
@@ -33,26 +47,40 @@ class TranscriptionState {
     this.supportedLanguages,
     this.localAudioPath,
     this.newlineAfterTranscription = false,
+    this.showTranscriptionTimestamps = false,
   });
 
   String get fullText {
     if (segments.isEmpty) return '';
-    if (!newlineAfterTranscription) return segments.join(' ');
-    return segments
-        .map((segment) => segment.endsWith('\n') ? segment : '$segment\n')
-        .join();
+    final buffer = StringBuffer();
+    for (var i = 0; i < segments.length; i++) {
+      final segment = segments[i];
+      if (newlineAfterTranscription &&
+          showTranscriptionTimestamps &&
+          segment.receivedAt != null) {
+        buffer.write('[${_formatTimestamp(segment.receivedAt!)}] ');
+      }
+      buffer.write(segment.text);
+      if (newlineAfterTranscription) {
+        if (!segment.text.endsWith('\n')) buffer.write('\n');
+      } else if (i != segments.length - 1) {
+        buffer.write(' ');
+      }
+    }
+    return buffer.toString();
   }
 
   TranscriptionState copyWith({
     bool? isRecording,
     bool? isPaused,
     WsStatus? wsStatus,
-    List<String>? segments,
+    List<TranscriptionSegment>? segments,
     String? error,
     String? serverModel,
     List<String>? supportedLanguages,
     String? localAudioPath,
     bool? newlineAfterTranscription,
+    bool? showTranscriptionTimestamps,
     bool clearError = false,
     bool clearLocalAudioPath = false,
   }) => TranscriptionState(
@@ -68,6 +96,8 @@ class TranscriptionState {
         : (localAudioPath ?? this.localAudioPath),
     newlineAfterTranscription:
         newlineAfterTranscription ?? this.newlineAfterTranscription,
+    showTranscriptionTimestamps:
+        showTranscriptionTimestamps ?? this.showTranscriptionTimestamps,
   );
 }
 
@@ -86,13 +116,21 @@ class TranscriptionNotifier extends Notifier<TranscriptionState> {
     _ws = WsService(url: 'ws://${settings.ipAddress}:8765');
     _audio = AudioService();
 
-    // Keep the rendering preference in sync while the app is running.
-    ref.listen(settingsProvider.select((s) => s.newlineAfterTranscription), (
-      _,
-      next,
-    ) {
-      state = state.copyWith(newlineAfterTranscription: next);
-    });
+    // Keep the rendering preferences in sync while the app is running.
+    ref.listen(
+      settingsProvider.select(
+        (s) => (
+          newline: s.newlineAfterTranscription,
+          timestamps: s.showTranscriptionTimestamps,
+        ),
+      ),
+      (_, next) {
+        state = state.copyWith(
+          newlineAfterTranscription: next.newline,
+          showTranscriptionTimestamps: next.timestamps,
+        );
+      },
+    );
 
     _ws.connect();
 
@@ -125,7 +163,12 @@ class TranscriptionNotifier extends Notifier<TranscriptionState> {
         case 'partial':
         case 'final':
           if (msg.content.isNotEmpty) {
-            state = state.copyWith(segments: [...state.segments, msg.content]);
+            state = state.copyWith(
+              segments: [
+                ...state.segments,
+                TranscriptionSegment(msg.content, receivedAt: DateTime.now()),
+              ],
+            );
           }
           break;
         case 'error':
@@ -158,6 +201,7 @@ class TranscriptionNotifier extends Notifier<TranscriptionState> {
 
     return TranscriptionState(
       newlineAfterTranscription: settings.newlineAfterTranscription,
+      showTranscriptionTimestamps: settings.showTranscriptionTimestamps,
     );
   }
 

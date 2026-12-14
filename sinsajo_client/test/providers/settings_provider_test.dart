@@ -104,6 +104,12 @@ void main() {
       expect(state.newlineAfterTranscription, isFalse);
     });
 
+    test('defaults to transcription timestamps disabled', () {
+      const state = SettingsState();
+
+      expect(state.showTranscriptionTimestamps, isFalse);
+    });
+
     test('copyWith updates targetLanguage', () {
       const state = SettingsState();
       final updated = state.copyWith(targetLanguage: TargetLanguage.spanish);
@@ -119,6 +125,17 @@ void main() {
 
       expect(updated.newlineAfterTranscription, isTrue);
       expect(updated.targetLanguage, state.targetLanguage);
+    });
+
+    test('copyWith updates showTranscriptionTimestamps', () {
+      const state = SettingsState();
+      final updated = state.copyWith(showTranscriptionTimestamps: true);
+
+      expect(updated.showTranscriptionTimestamps, isTrue);
+      expect(
+        updated.newlineAfterTranscription,
+        state.newlineAfterTranscription,
+      );
     });
   });
 
@@ -183,6 +200,66 @@ void main() {
         isTrue,
       );
     });
+
+    test(
+      'setShowTranscriptionTimestamps updates state when newlines are on',
+      () {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+
+        final notifier = container.read(settingsProvider.notifier);
+        expect(
+          container.read(settingsProvider).showTranscriptionTimestamps,
+          isFalse,
+        );
+
+        notifier.setNewlineAfterTranscription(true);
+        notifier.setShowTranscriptionTimestamps(true);
+
+        expect(
+          container.read(settingsProvider).showTranscriptionTimestamps,
+          isTrue,
+        );
+      },
+    );
+
+    test('timestamps cannot be enabled while newlines are off', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      container
+          .read(settingsProvider.notifier)
+          .setShowTranscriptionTimestamps(true);
+
+      expect(
+        container.read(settingsProvider).showTranscriptionTimestamps,
+        isFalse,
+      );
+    });
+
+    test('disabling newlines also disables timestamps', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final notifier = container.read(settingsProvider.notifier);
+      notifier.setNewlineAfterTranscription(true);
+      notifier.setShowTranscriptionTimestamps(true);
+      expect(
+        container.read(settingsProvider).showTranscriptionTimestamps,
+        isTrue,
+      );
+
+      notifier.setNewlineAfterTranscription(false);
+
+      expect(
+        container.read(settingsProvider).newlineAfterTranscription,
+        isFalse,
+      );
+      expect(
+        container.read(settingsProvider).showTranscriptionTimestamps,
+        isFalse,
+      );
+    });
   });
 
   group('Settings persistence', () {
@@ -203,6 +280,7 @@ void main() {
           'sinsajo.settings.frameSamples': 1024,
           'sinsajo.settings.saveAudioLocal': true,
           'sinsajo.settings.newlineAfterTranscription': true,
+          'sinsajo.settings.showTranscriptionTimestamps': true,
         }),
       );
 
@@ -215,6 +293,7 @@ void main() {
       expect(state.frameSamples, 1024);
       expect(state.saveAudioLocal, isTrue);
       expect(state.newlineAfterTranscription, isTrue);
+      expect(state.showTranscriptionTimestamps, isTrue);
       // Keys with no stored value keep their defaults.
       expect(state.saveAudioWeb, isFalse);
       expect(state.positiveSpeechThreshold, 0.45);
@@ -232,11 +311,15 @@ void main() {
       container
           .read(settingsProvider.notifier)
           .setNewlineAfterTranscription(true);
+      container
+          .read(settingsProvider.notifier)
+          .setShowTranscriptionTimestamps(true);
 
       expect(store.data['sinsajo.settings.micGain'], 1.5);
       expect(store.data['sinsajo.settings.targetLanguage'], 'german');
       expect(store.data['sinsajo.settings.saveAudioWeb'], true);
       expect(store.data['sinsajo.settings.newlineAfterTranscription'], true);
+      expect(store.data['sinsajo.settings.showTranscriptionTimestamps'], true);
     });
 
     test('unknown enum names fall back to defaults', () async {

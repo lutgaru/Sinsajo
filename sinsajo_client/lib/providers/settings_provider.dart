@@ -208,6 +208,8 @@ const _kSaveAudioLocal = 'sinsajo.settings.saveAudioLocal';
 const _kSaveAudioWeb = 'sinsajo.settings.saveAudioWeb';
 const _kNewlineAfterTranscription =
     'sinsajo.settings.newlineAfterTranscription';
+const _kShowTranscriptionTimestamps =
+    'sinsajo.settings.showTranscriptionTimestamps';
 const _kFrameSamples = 'sinsajo.settings.frameSamples';
 const _kPositiveSpeechThreshold = 'sinsajo.settings.positiveSpeechThreshold';
 const _kNegativeSpeechThreshold = 'sinsajo.settings.negativeSpeechThreshold';
@@ -226,6 +228,7 @@ class SettingsState {
   final bool saveAudioLocal;
   final bool saveAudioWeb;
   final bool newlineAfterTranscription;
+  final bool showTranscriptionTimestamps;
   // ── VAD (Silero v5) ─────────────────────────────
   final int frameSamples;
   final double positiveSpeechThreshold;
@@ -244,6 +247,7 @@ class SettingsState {
     this.saveAudioLocal = false,
     this.saveAudioWeb = false,
     this.newlineAfterTranscription = false,
+    this.showTranscriptionTimestamps = false,
     this.frameSamples = kDefaultFrameSamples,
     this.positiveSpeechThreshold = kDefaultPositiveSpeechThreshold,
     this.negativeSpeechThreshold = kDefaultNegativeSpeechThreshold,
@@ -263,6 +267,7 @@ class SettingsState {
     bool? saveAudioLocal,
     bool? saveAudioWeb,
     bool? newlineAfterTranscription,
+    bool? showTranscriptionTimestamps,
     int? frameSamples,
     double? positiveSpeechThreshold,
     double? negativeSpeechThreshold,
@@ -281,6 +286,8 @@ class SettingsState {
     saveAudioWeb: saveAudioWeb ?? this.saveAudioWeb,
     newlineAfterTranscription:
         newlineAfterTranscription ?? this.newlineAfterTranscription,
+    showTranscriptionTimestamps:
+        showTranscriptionTimestamps ?? this.showTranscriptionTimestamps,
     frameSamples: frameSamples ?? this.frameSamples,
     positiveSpeechThreshold:
         positiveSpeechThreshold ?? this.positiveSpeechThreshold,
@@ -359,6 +366,11 @@ class SettingsNotifier extends Notifier<SettingsState> {
             ? current.newlineAfterTranscription
             : await store.getBool(_kNewlineAfterTranscription) ??
                   current.newlineAfterTranscription,
+        showTranscriptionTimestamps:
+            _touched.contains(_kShowTranscriptionTimestamps)
+            ? current.showTranscriptionTimestamps
+            : await store.getBool(_kShowTranscriptionTimestamps) ??
+                  current.showTranscriptionTimestamps,
         frameSamples: _touched.contains(_kFrameSamples)
             ? current.frameSamples
             : await store.getInt(_kFrameSamples) ?? current.frameSamples,
@@ -387,7 +399,9 @@ class SettingsNotifier extends Notifier<SettingsState> {
                   current.endSpeechPadFrames,
       );
       if (!ref.mounted) return;
-      state = loaded;
+      state = loaded.newlineAfterTranscription
+          ? loaded
+          : loaded.copyWith(showTranscriptionTimestamps: false);
     } catch (e) {
       debugPrint('[Settings] ⚠️ Could not load persisted settings: $e');
     }
@@ -453,8 +467,24 @@ class SettingsNotifier extends Notifier<SettingsState> {
 
   void setNewlineAfterTranscription(bool enabled) {
     _touched.add(_kNewlineAfterTranscription);
-    state = state.copyWith(newlineAfterTranscription: enabled);
+    final disableTimestamps = !enabled && state.showTranscriptionTimestamps;
+    state = state.copyWith(
+      newlineAfterTranscription: enabled,
+      showTranscriptionTimestamps: disableTimestamps ? false : null,
+    );
     _persist(() => _store.setBool(_kNewlineAfterTranscription, enabled));
+    if (disableTimestamps) {
+      _touched.add(_kShowTranscriptionTimestamps);
+      _persist(() => _store.setBool(_kShowTranscriptionTimestamps, false));
+    }
+  }
+
+  void setShowTranscriptionTimestamps(bool enabled) {
+    // Timestamps are only readable when every result is on its own line.
+    if (enabled && !state.newlineAfterTranscription) return;
+    _touched.add(_kShowTranscriptionTimestamps);
+    state = state.copyWith(showTranscriptionTimestamps: enabled);
+    _persist(() => _store.setBool(_kShowTranscriptionTimestamps, enabled));
   }
 
   void setAudioFormat(AudioSaveFormat format) {
